@@ -1,0 +1,2 @@
+# Text_Extraction_PDF
+PDFからテキストを抽出するCLIツールを制作しているCLIツールです。
