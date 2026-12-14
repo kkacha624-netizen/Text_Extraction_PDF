@@ -62,7 +62,13 @@ def main(argv=None):
     sources.add_argument("--tex-source", type=Path, help="論文の .tex または .tar.gz")
     sources.add_argument("--arxiv", help="原式を取得するarXiv ID")
     parser.add_argument(
-        "--math-ocr", action="store_true", help="原式がない場合にpix2texで数式を認識"
+        "--math-ocr", action="store_true", help="原式がない場合に数式をOCRで認識"
+    )
+    parser.add_argument(
+        "--ocr-engine",
+        choices=["pix2tex", "paddle"],
+        default="pix2tex",
+        help="--math-ocr の認識モデル（paddle は PP-FormulaNet_plus-L）",
     )
     parser.add_argument("--ocr-device", choices=["cpu", "cuda", "auto"], default="auto")
     args = parser.parse_args(argv)
@@ -87,6 +93,7 @@ def main(argv=None):
                 args.columns,
                 blocks,
                 args.ocr_device if args.math_ocr else None,
+                args.ocr_engine,
             )
             if not args.output:
                 return

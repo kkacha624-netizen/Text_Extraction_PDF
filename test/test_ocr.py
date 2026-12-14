@@ -52,3 +52,26 @@ class OcrTests(unittest.TestCase):
     def test_no_equations(self, factory):
         self.assertEqual(recognize(None, [], "auto"), [])
         factory.assert_not_called()
+
+    @patch("math_ocr.create_model")
+    @patch("math_ocr.create_paddle_model")
+    def test_paddle_selection(self, paddle, pix):
+        paddle.return_value = (lambda image: "10000", "cpu")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            Image.new("L", (100, 50), 0).save(folder / "eq.png")
+            item = dict(file="eq.png", page=3, text="10000")
+            (block,) = recognize(folder, [item], "cpu", "paddle")
+        pix.assert_not_called()
+        paddle.assert_called_once_with("cpu")
+        self.assertEqual(block["method"], "PP-FormulaNet_plus-L")
+        self.assertEqual(block["missing_numbers"], [])
+        self.assertIn("10000", block["latex"])
+
+    def test_edit_similarity(self):
+        from compare_ocr import similarity
+
+        self.assertEqual(similarity("", ""), 1)
+        self.assertEqual(similarity("abc", "abc"), 1)
+        self.assertAlmostEqual(similarity("10000", "1000"), 0.8)
+        self.assertAlmostEqual(similarity("abc", "axc"), 2 / 3)

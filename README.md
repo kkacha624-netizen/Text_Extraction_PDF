@@ -122,7 +122,7 @@ CUDA 12.8版を使った検証では、requirements-ocr.txtの導入前に次を
 .\.venv-ocr\Scripts\python.exe -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
 ```
 
-- 初回にpix2texの学習済みモデル2件（約122 MB）を公式GitHubから取得し、SHA-256を照合して .ocr-models に保存します。認識はローカルで実行します。
+- pix2texを選択すると初回にpix2texの学習済みモデル2件（約122 MB）を公式GitHubから取得し、SHA-256を照合して .ocr-models に保存します。認識はローカルで実行します。
 - `--ocr-device auto` はCUDAが使える場合にGPUを選びます。`cpu` と `cuda` も指定できます。
 - `--arxiv` または `--tex-source` を併用するとソースを優先します。原式の取得に失敗した場合に文書単位でOCRに切り替えます。原式の一部だけを補完する機能はありません。
 - 文字の位置から検出した独立数式のPNGが対象です。画像のみのスキャンPDFからの位置検出、本文中の数式は対象外です。対象が0件なら equations.tex は作成されません。
@@ -137,3 +137,34 @@ python compare_ocr.py source-result/manifest.json ocr-result/manifest.json
 ```
 
 Transformerの5件とResNetの2件で試したところ、CPU、GPUともに7件中1件が正規化後に完全一致しました。空白、数式環境、一部の演算子や添字の表記を整理し、文字列を比較しています。数学的な同値性は判定しません。独自マクロの違いでも不一致になります。実際に10000を1000と認識した例があります。
+
+## PP-FormulaNet_plus-L と pix2tex の切り替え
+
+`--math-ocr` の既定は従来どおり pix2tex です。PaddleOCR版はPython 3.12の別環境で検証しました。次の手順ではCPU版を導入します。
+
+```powershell
+py -3.12 -m venv .venv-paddle
+.\.venv-paddle\Scripts\python.exe -m pip install -r requirements-paddle.txt
+.\.venv-paddle\Scripts\python.exe extract.py paper.pdf --assets paddle-result --math-ocr --ocr-engine paddle --ocr-device cpu
+```
+
+初回にPaddleOCRがモデルを取得します。あらかじめ[公式モデル](https://huggingface.co/PaddlePaddle/PP-FormulaNet_plus-L/tree/main)を配置する場合は、リポジトリ内の `.ocr-models/PP-FormulaNet_plus-L/` に inference.yml、inference.json、inference.pdiparams、config.json を保存してください。GPU利用には別途GPU版PaddlePaddleが必要です。原式を優先する挙動は両モデルで共通です。
+
+### 同じ論文でのCPU比較
+
+元画像7件はバイト単位で一致することを確認しました。どちらも孤立した式番号を除去し、pix2texだけに従来の70%縮小を適用しました。前回のpix2texのCPU出力を再利用しています。各モデルはCPU 4スレッド設定です。
+
+| 数式 | pix2tex 類似度 | PP-FormulaNet_plus-L 類似度 |
+| --- | ---: | ---: |
+| Transformer / Attention | 90.0% | 92.6% |
+| Transformer / MultiHead | 68.8% | 73.8% |
+| Transformer / FFN | 100.0% | 100.0% |
+| Transformer / 位置エンコーディング | 78.0% | 91.1% |
+| Transformer / 学習率 | 72.8% | 86.5% |
+| ResNet / 式1 | 71.4% | 66.7% |
+| ResNet / 式2 | 73.3% | 60.0% |
+| 7件の単純平均 | 79.2% | 81.5% |
+| 正規化後の完全一致 | 1/7 | 1/7 |
+| 認識呼び出しの合計（モデル読み込みを除く） | 5.30秒 | 72.24秒 |
+
+比較には compare_ocr.py を使います。両モデルに同じ正規化を適用し、aligned 環境や位置合わせ記号も除去しました。類似度は1から文字単位の編集距離を長い方の文字数で割った値を引いたものです。正答率ではありません。Paddle版は位置エンコーディングの10000と学習率のmodelを正しく読み取りました。ResNetでは原式の独自マクロと太字や括弧の書式の違いがスコアを下げています。少数例での測定なので、他の論文でも同じ順位になるとは限りません。

@@ -8,13 +8,24 @@ from pathlib import Path
 
 def normalize(text):
     text = re.sub(
-        r"\\(?:begin|end)\{(?:align\*?|equation\*?|array)\}(?:\{c\})?", "", text
+        r"\\(?:begin|end)\{(?:align\*?|equation\*?|array|aligned)\}(?:\{c\})?", "", text
     )
     text = re.sub(r"\\label\{[^}]*\}|\\[\[\]]", "", text)
     text = re.sub(r"\\(?:mathrm|operatorname\*?|text|left|right)\b\*?", "", text)
     text = re.sub(r"\\(max|min|sin|cos|tan|log|exp)\b", r"{\1}", text)
     text = re.sub(r"([_^])\{([0-9a-zA-Z])\}", r"\1\2", text)
-    return re.sub(r"\s+", "", text)
+    return re.sub(r"\s+", "", re.sub(r"(?<!\\)&", "", text))
+
+
+def similarity(left, right):
+    """One minus normalized character-level Levenshtein distance."""
+    previous = list(range(len(right) + 1))
+    for i, a in enumerate(left, 1):
+        row = [i]
+        for j, b in enumerate(right, 1):
+            row.append(min(previous[j] + 1, row[-1] + 1, previous[j - 1] + (a != b)))
+        previous = row
+    return 1 - previous[-1] / max(len(left), len(right), 1)
 
 
 def main():
@@ -28,15 +39,18 @@ def main():
     ]
     if not expected or len(expected) != len(actual):
         parser.error("比較対象の数式数が異なるか空です")
-    matches = [
-        normalize(a["latex"]) == normalize(b["latex"])
+    scores = [
+        similarity(normalize(a["latex"]), normalize(b["latex"]))
         for a, b in zip(expected, actual, strict=True)
     ]
+    matches = [s == 1 for s in scores]
     print(
         json.dumps(
             dict(
                 matches=matches,
                 exact=sum(matches),
+                similarity=[round(s, 4) for s in scores],
+                mean_similarity=round(sum(scores) / len(scores), 4),
                 total=len(matches),
                 seconds=round(sum(b["seconds"] for b in actual), 3),
             )

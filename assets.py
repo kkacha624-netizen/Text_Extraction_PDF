@@ -136,7 +136,14 @@ def regions(page, sections, split):
                 previous = line["bottom"] + 5
 
 
-def export_assets(source: Path, folder: Path, columns, blocks=None, ocr_device=None):
+def export_assets(
+    source: Path,
+    folder: Path,
+    columns,
+    blocks=None,
+    ocr_device=None,
+    ocr_engine="pix2tex",
+):
     folder.mkdir()
     records = {kind: [] for kind in ("images", "figures", "equations")}
     pages = []
@@ -206,7 +213,7 @@ def export_assets(source: Path, folder: Path, columns, blocks=None, ocr_device=N
     if ocr_device and not blocks:
         from math_ocr import recognize
 
-        blocks = recognize(folder, records["equations"], ocr_device)
+        blocks = recognize(folder, records["equations"], ocr_device, ocr_engine)
     if blocks:
         records["latex"] = blocks
         (folder / "equations.tex").write_text(

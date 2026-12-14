@@ -80,18 +80,53 @@ def create_model(device):
     return model, device
 
 
-def recognize(folder, equations, device):
+PADDLE_MODEL = "PP-FormulaNet_plus-L"
+
+
+def create_paddle_model(device):
+    try:
+        import numpy as np
+        import paddle
+        from paddleocr import FormulaRecognition
+    except ImportError as exc:
+        raise RuntimeError(
+            f"requirements-paddle.txt を確認してください ({exc})"
+        ) from exc
+    cuda = paddle.is_compiled_with_cuda() and paddle.device.cuda.device_count() > 0
+    if device == "cuda" and not cuda:
+        raise RuntimeError("GPU版PaddlePaddleとCUDA対応デバイスが必要です")
+    if device == "auto":
+        device = "cuda" if cuda else "cpu"
+    path = Path(__file__).resolve().parent / ".ocr-models" / PADDLE_MODEL
+    predictor = FormulaRecognition(
+        model_name=PADDLE_MODEL,
+        model_dir=str(path) if path.is_dir() else None,
+        device="gpu:0" if device == "cuda" else "cpu",
+        cpu_threads=4,
+        enable_mkldnn=False,
+    )
+
+    def predict(image):
+        bgr = np.asarray(image)[:, :, ::-1].copy()
+        return next(iter(predictor.predict(input=bgr, batch_size=1)))["rec_formula"]
+
+    return predict, device
+
+
+def recognize(folder, equations, device, engine="pix2tex"):
     if not equations:
         return []
-    model, actual = create_model(device)
+    factory = create_paddle_model if engine == "paddle" else create_model
+    model, actual = factory(device)
     blocks = []
     for item in equations:
         with Image.open(folder / item["file"]) as image:
             prepared = prepare(image, item["text"])
         # Convert the 216 dpi crop to roughly 150 dpi for pix2tex.
-        prepared = prepared.resize(
-            tuple(round(n * 0.7) for n in prepared.size), Image.Resampling.LANCZOS
-        )
+        if engine == "pix2tex":
+            prepared = prepared.resize(
+                tuple(round(n * 0.7) for n in prepared.size), Image.Resampling.LANCZOS
+            )
         start = perf_counter()
         result = model(prepared).strip()
         if not result:
@@ -100,7 +135,7 @@ def recognize(folder, equations, device):
             dict(
                 source=item["file"],
                 page=item["page"],
-                method="pix2tex",
+                method=PADDLE_MODEL if engine == "paddle" else "pix2tex",
                 review_required=True,
                 missing_numbers=sorted(
                     set(re.findall(r"\d{3,}", item["text"]))

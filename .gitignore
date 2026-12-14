@@ -6,3 +6,6 @@ __pycache__/
 .ocr-deps/
 .ocr-libs/
 .ocr-models/
+.paddle-libs/
+.paddle-cache/
+.venv-paddle/
