@@ -5,15 +5,39 @@ import io
 import posixpath
 import re
 import tarfile
+import zlib
 from pathlib import Path
 
 LIMIT = 32 * 1024 * 1024
+DISPLAY_ENVS = "equation|align|gather|multline|eqnarray|alignat|flalign|displaymath"
 TOKEN = re.compile(
-    r"\\(?:input|include)\s*\{(?P<file>[^{}]+)\}"
-    r"|\\begin\{(?P<env>(?:equation|align|gather|multline|eqnarray|alignat|flalign|displaymath)\*?)\}.*?\\end\{(?P=env)\}"
-    r"|\\\[.*?\\\]|\$\$.*?\$\$",
-    re.S,
+    r"\\\\|\\\$|\\(?:input|include)\s*\{(?P<file>[^{}]+)\}"
+    rf"|\\(?P<edge>begin|end)\{{(?P<env>(?:{DISPLAY_ENVS})\*?)\}}"
+    r"|(?P<symbol>\\\[|\\\]|\$\$)"
 )
+
+
+def math_events(text):
+    pending = {}
+    events = []
+    for match in TOKEN.finditer(text):
+        if match["file"]:
+            events.append((match.start(), match.end(), match["file"]))
+        elif match["env"] or match["symbol"]:
+            symbol = match["symbol"]
+            kind = match["env"] or (r"\[" if symbol == r"\]" else symbol)
+            closing = match["edge"] == "end" or symbol == r"\]"
+            if closing or (symbol == "$$" and kind in pending):
+                start = pending.pop(kind, None)
+                if start is not None:
+                    events.append((start, match.end(), None))
+            else:
+                pending[kind] = match.start()
+    end = 0
+    for start, stop, child in sorted(events):
+        if start >= end:
+            yield child, text[start:stop]
+            end = stop
 
 
 def bounded_read(stream):
@@ -51,23 +75,20 @@ def display_math(data):
     seen = set()
     blocks = []
 
-    def visit(key):
+    def visit(key, root):
         if key in seen or key not in files:
             return
         seen.add(key)
         text = files[key].split(r"\end{document}", 1)[0]
-        for match in TOKEN.finditer(text):
-            child = match["file"]
+        for child, latex in math_events(text):
             if child:
-                name = posixpath.normpath(
-                    posixpath.join(posixpath.dirname(key), child.strip())
-                )
-                visit(name if name.endswith(".tex") else name + ".tex")
+                name = posixpath.normpath(posixpath.join(root, child.strip()))
+                visit(name if name.endswith(".tex") else name + ".tex", root)
             else:
-                blocks.append({"source": key, "latex": match[0]})
+                blocks.append({"source": key, "latex": latex})
 
     for key in roots or sorted(files):
-        visit(key)
+        visit(key, posixpath.dirname(key))
     return blocks
 
 
@@ -85,7 +106,10 @@ def load_math(source: Path | None, arxiv: str | None):
     else:
         with source.open("rb") as stream:
             data = bounded_read(stream)
-    blocks = display_math(data)
+    try:
+        blocks = display_math(data)
+    except (EOFError, zlib.error, tarfile.TarError) as exc:
+        raise ValueError("圧縮されたTeXソースが破損しています") from exc
     if not blocks:
         raise ValueError("TeXソースに対応する独立数式がありません")
     return blocks

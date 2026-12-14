@@ -5,12 +5,16 @@ import json
 import re
 from pathlib import Path
 
+from latex_math import DISPLAY_ENVS
+
 
 def normalize(text):
     text = re.sub(
-        r"\\(?:begin|end)\{(?:align\*?|equation\*?|array|aligned)\}(?:\{c\})?", "", text
+        rf"\\(?:begin|end)\{{(?:{DISPLAY_ENVS}|array|aligned)\*?\}}(?:\{{c\}})?",
+        "",
+        text,
     )
-    text = re.sub(r"\\label\{[^}]*\}|\\[\[\]]", "", text)
+    text = re.sub(r"\\label\{[^}]*\}|\\[\[\]]|\$\$", "", text)
     text = re.sub(r"\\(?:mathrm|operatorname\*?|text|left|right)\b\*?", "", text)
     text = re.sub(r"\\(max|min|sin|cos|tan|log|exp)\b", r"{\1}", text)
     text = re.sub(r"([_^])\{([0-9a-zA-Z])\}", r"\1\2", text)

@@ -19,11 +19,9 @@ def bibliography(pages):
     entries = []
     numbered = None
     for page, lines in pages:
-        if (
-            active
-            and numbered
-            and entries
-            and not any(ENTRY.match(item["text"]) for item in lines)
+        # The visualization appendix can place a diagram label above its heading.
+        if active and any(
+            line["text"].strip() == "Attention Visualizations" for line in lines[:2]
         ):
             break
         for line in lines:
@@ -34,7 +32,7 @@ def bibliography(pages):
             if not active or text.isdigit():
                 continue
             if re.match(
-                r"^(?:[Aa]ppendix\b|[A-Z]\.\s+(?:[A-Z][a-z]+\s+){1,5}[A-Z][a-z]+$|supplementary material|付録|[A-Z]\s+[A-Z])",
+                r"^(?:[Aa]ppendix\b|[A-Z]\.\s+(?:[A-Z][a-z]+\s+){1,5}[A-Z][a-z]+$|supplementary material|付録|Attention Visualizations$)",
                 text,
             ):
                 return entries

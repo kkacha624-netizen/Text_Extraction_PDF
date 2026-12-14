@@ -13,7 +13,7 @@ class AssetTests(unittest.TestCase):
         pages = [
             (1, [{"text": t} for t in ("References", "[1] Author", "2017.", "1")]),
             (2, [{"text": t} for t in ("[2] Other", "2006.")]),
-            (3, [{"text": "Diagram"}]),
+            (3, [{"text": "Appendix"}]),
         ]
         self.assertEqual(
             bibliography(pages),
@@ -85,3 +85,11 @@ class AssetTests(unittest.TestCase):
         ]
         refs = bibliography([(1, lines)])
         self.assertEqual([r["text"] for r in refs], ["Author One 2020.", "Author Two"])
+
+    def test_numbered_reference_continues_without_a_new_marker(self):
+        pages = [
+            (1, [{"text": "References"}, {"text": "[1] Author"}]),
+            (2, [{"text": "A Survey of Methods."}]),
+            (3, [{"text": "Appendix A"}]),
+        ]
+        self.assertEqual(bibliography(pages)[0]["text"], "Author A Survey of Methods.")
