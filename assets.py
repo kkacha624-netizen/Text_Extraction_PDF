@@ -136,7 +136,7 @@ def regions(page, sections, split):
                 previous = line["bottom"] + 5
 
 
-def export_assets(source: Path, folder: Path, columns, blocks=None):
+def export_assets(source: Path, folder: Path, columns, blocks=None, ocr_device=None):
     folder.mkdir()
     records = {kind: [] for kind in ("images", "figures", "equations")}
     pages = []
@@ -203,6 +203,10 @@ def export_assets(source: Path, folder: Path, columns, blocks=None):
     (folder / "references.txt").write_text(
         "".join(f"[{r['number']}] {r['text']}\n" for r in refs), encoding="utf-8"
     )
+    if ocr_device and not blocks:
+        from math_ocr import recognize
+
+        blocks = recognize(folder, records["equations"], ocr_device)
     if blocks:
         records["latex"] = blocks
         (folder / "equations.tex").write_text(

@@ -2,3 +2,7 @@
 __pycache__/
 /verification/
 .ruff_cache/
+.venv-ocr/
+.ocr-deps/
+.ocr-libs/
+.ocr-models/

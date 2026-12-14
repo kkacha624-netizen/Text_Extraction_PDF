@@ -1,0 +1,7 @@
+-r requirements.txt
+pix2tex==0.1.4
+transformers>=4.45,<5
+albumentations==1.4.24
+regex==2025.11.3; sys_platform == 'win32'
+torch>=2.8
+torchvision>=0.23

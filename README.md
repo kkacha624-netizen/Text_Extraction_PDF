@@ -103,5 +103,37 @@ push、プルリクエスト、手動実行でRuffの静的解析・整形確認
 
 - UTF-8の単一 .tex または .tar.gz を指定します。分割原稿ではアーカイブ内の `\input{...}` と `\include{...}` をたどります。入力と展開後のサイズ上限は各32 MiBです。
 - `equations.tex` に独立数式を、`manifest.json` の `latex` に各原式と出典ファイル名を保存します。Transformerで5ブロック、ResNetで2ブロックを確認しました。
-- PDF単体の数式OCRやインライン数式には対応していません。PDFとソースの版や内容の一致は検証しません。PNGと原式は別々に記録します。
+- 原式取得と数式OCRは独立数式が対象です。PDFとソースの版や内容の一致は検証しません。PNGと原式は別々に記録します。
 - 出力は原稿の断片です。独自マクロやパッケージ定義が必要な場合があります。コメントや条件分岐などのTeX構文を完全には解釈しません。取得したTeXは自動コンパイルしません。
+
+## PDFの独立数式をOCRでLaTeX化する
+
+TeXソースがないときに使えるオプションです。Python 3.12で検証しました。通常の本文抽出にOCR環境は不要です。
+
+```powershell
+py -3.12 -m venv .venv-ocr
+.\.venv-ocr\Scripts\python.exe -m pip install -r requirements-ocr.txt
+.\.venv-ocr\Scripts\python.exe extract.py paper.pdf --assets result --math-ocr
+```
+
+CUDA 12.8版を使った検証では、requirements-ocr.txtの導入前に次を実行する構成を使いました。
+
+```powershell
+.\.venv-ocr\Scripts\python.exe -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
+```
+
+- 初回にpix2texの学習済みモデル2件（約122 MB）を公式GitHubから取得し、SHA-256を照合して .ocr-models に保存します。認識はローカルで実行します。
+- `--ocr-device auto` はCUDAが使える場合にGPUを選びます。`cpu` と `cuda` も指定できます。
+- `--arxiv` または `--tex-source` を併用するとソースを優先します。原式の取得に失敗した場合に文書単位でOCRに切り替えます。原式の一部だけを補完する機能はありません。
+- 文字の位置から検出した独立数式のPNGが対象です。画像のみのスキャンPDFからの位置検出、本文中の数式は対象外です。対象が0件なら equations.tex は作成されません。
+- equations.tex と manifest.json の latex に保存します。OCR項目にはページ、画像パス、デバイス、推論秒数、review_required が入ります。missing_numbers はPDFの抽出文字中にあった3桁以上の数字列がOCR結果にない場合の候補です。指数が連結される場合もあり、空でも正解とは限りません。原画像と照合してから使ってください。
+
+### 精度を比較する
+
+同じ版の論文で、原式とOCRのブロックが同じ順番に並ぶことを目視確認してから実行します。
+
+```powershell
+python compare_ocr.py source-result/manifest.json ocr-result/manifest.json
+```
+
+Transformerの5件とResNetの2件で試したところ、CPU、GPUともに7件中1件が正規化後に完全一致しました。空白、数式環境、一部の演算子や添字の表記を整理し、文字列を比較しています。数学的な同値性は判定しません。独自マクロの違いでも不一致になります。実際に10000を1000と認識した例があります。

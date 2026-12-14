@@ -61,8 +61,12 @@ def main(argv=None):
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--tex-source", type=Path, help="論文の .tex または .tar.gz")
     sources.add_argument("--arxiv", help="原式を取得するarXiv ID")
+    parser.add_argument(
+        "--math-ocr", action="store_true", help="原式がない場合にpix2texで数式を認識"
+    )
+    parser.add_argument("--ocr-device", choices=["cpu", "cuda", "auto"], default="auto")
     args = parser.parse_args(argv)
-    if (args.tex_source or args.arxiv) and not args.assets:
+    if (args.tex_source or args.arxiv or args.math_ocr) and not args.assets:
         parser.error("LaTeXの抽出には --assets を指定してください")
     try:
         if args.assets:
@@ -71,8 +75,19 @@ def main(argv=None):
 
             blocks = None
             if args.tex_source or args.arxiv:
-                blocks = load_math(args.tex_source, args.arxiv)
-            export_assets(args.pdf, args.assets, args.columns, blocks)
+                try:
+                    blocks = load_math(args.tex_source, args.arxiv)
+                except (OSError, ValueError) as exc:
+                    if not args.math_ocr:
+                        raise
+                    print(f"原式の取得失敗。OCRを使用します: {exc}", file=sys.stderr)
+            export_assets(
+                args.pdf,
+                args.assets,
+                args.columns,
+                blocks,
+                args.ocr_device if args.math_ocr else None,
+            )
             if not args.output:
                 return
         text = extract_pdf(args.pdf, args.columns)
